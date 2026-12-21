@@ -1,0 +1,17 @@
+{
+  "name": "doodle-yeshi",
+  "version": "1.0.0",
+  "description": "塗鴉夜市：最多 8 組同時作畫、最多 58 人一起投票的台式派對畫畫遊戲",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.1"
+  }
+}

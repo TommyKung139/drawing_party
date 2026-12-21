@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#170f2e">
+<title>塗鴉夜市｜加入遊戲</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  body { overscroll-behavior: none; }
+  #app { position: relative; z-index: 1; max-width: 560px; margin: 0 auto; padding: 46px 16px calc(24px + env(safe-area-inset-bottom)); min-height: 100%; display: flex; flex-direction: column; gap: 14px; }
+  header.top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  header.top .logo { font-size: 22px; }
+  .me { text-align: right; font-size: 13px; color: var(--muted); }
+  .me b { color: var(--ink); font-size: 15px; }
+  h2 { margin: 0; font-size: 22px; }
+  p.sub { margin: 4px 0 0; color: var(--muted); }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field input { background: #120b26; border: 2px solid #4a3a80; border-radius: 14px; padding: 14px; font-size: 20px; outline: none; }
+  .field input:focus { border-color: var(--yellow); }
+  #code { text-transform: uppercase; letter-spacing: .3em; font-weight: 900; }
+  .err { color: var(--red); font-weight: 700; min-height: 1.2em; }
+
+  .groups { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .gbtn { position: relative; text-align: left; padding: 14px; border-radius: 16px; background: #120b26; border: 3px solid transparent; min-height: 84px; }
+  .gbtn .gname { font-weight: 900; font-size: 18px; }
+  .gbtn .gcount { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .gbtn.mine { border-color: var(--yellow); background: #2d2052; }
+  .gbtn.mine::after { content: "我的組"; position: absolute; right: 10px; top: 10px; font-size: 12px; font-weight: 900; background: var(--yellow); color: #2b1b00; padding: 2px 8px; border-radius: 999px; }
+  .gbtn:disabled { opacity: .45; }
+  .mates { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+
+  .big-center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 14px; padding: 20px 0; }
+  .prompt-card { background: var(--yellow); color: #2b1b00; border-radius: 18px; padding: 14px 18px; text-align: center; box-shadow: 0 6px 0 #b38a00; }
+  .prompt-card small { display: block; font-weight: 800; opacity: .7; }
+  .prompt-card b { font-size: 30px; line-height: 1.25; }
+  .status-row { display: flex; justify-content: space-between; align-items: center; }
+  .status-row .timer { font-size: 32px; }
+  .lantern { font-size: 64px; filter: drop-shadow(0 0 18px rgba(255, 77, 94, .7)); animation: sway 2.4s ease-in-out infinite; transform-origin: top center; }
+  @keyframes sway { 0%,100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+
+  /* 畫布 */
+  .canvas-wrap { position: relative; width: 100%; aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: #fff; box-shadow: 0 0 0 4px #4a3a80; }
+  canvas#pad { width: 100%; height: 100%; display: block; touch-action: none; }
+  .canvas-wrap.locked::after { content: "已交稿 ✔"; position: absolute; inset: 0; display: grid; place-items: center; background: rgba(23, 15, 46, .55); color: #fff; font-size: 30px; font-weight: 900; }
+  .tools { display: flex; flex-direction: column; gap: 10px; }
+  .swatches { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; }
+  .sw { aspect-ratio: 1; border-radius: 50%; border: 3px solid transparent; box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .25); }
+  .sw.on { border-color: var(--yellow); transform: scale(1.12); }
+  .sizes { display: flex; gap: 8px; align-items: center; }
+  .sz { width: 40px; height: 40px; flex: none; border-radius: 12px; background: #120b26; display: grid; place-items: center; border: 2px solid transparent; }
+  .sz.on { border-color: var(--yellow); }
+  .sz i { display: block; border-radius: 50%; background: var(--ink); }
+  .sizes .spacer { flex: 1; }
+  .sizes .btn { white-space: nowrap; padding: 8px 12px; }
+
+  /* 投票 */
+  .vote-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .vcard { position: relative; border-radius: 14px; overflow: hidden; background: #fff; border: 4px solid transparent; padding: 0; aspect-ratio: 1; }
+  .vcard img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .vcard .label-badge { font-size: 18px; }
+  .vcard.picked { border-color: var(--yellow); box-shadow: 0 0 0 3px var(--yellow), 0 0 24px rgba(255, 210, 63, .6); }
+  .vcard.picked::after { content: "我投這張！"; position: absolute; right: 6px; bottom: 6px; background: var(--yellow); color: #2b1b00; font-weight: 900; font-size: 13px; padding: 3px 8px; border-radius: 999px; }
+  .vcard.own { opacity: .45; }
+  .vcard.own::after { content: "你的作品"; position: absolute; inset: auto 6px 6px auto; background: #000a; color: #fff; font-weight: 800; font-size: 13px; padding: 3px 8px; border-radius: 999px; }
+
+  /* 結果 */
+  .res-list { display: flex; flex-direction: column; gap: 8px; }
+  .res { display: grid; grid-template-columns: 56px 1fr auto; gap: 10px; align-items: center; background: #120b26; border-radius: 14px; padding: 8px; border-left: 6px solid; }
+  .res img { width: 56px; height: 56px; object-fit: contain; background: #fff; border-radius: 8px; }
+  .res .who { font-weight: 800; }
+  .res .who small { display: block; color: var(--muted); font-weight: 600; }
+  .res .v { text-align: right; font-weight: 900; color: var(--yellow); font-size: 20px; }
+  .res .v small { display: block; font-size: 12px; color: var(--muted); }
+  .res.mine-group { background: #2d2052; }
+  .score-list { display: flex; flex-direction: column; gap: 6px; }
+  .score-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: #120b26; font-weight: 800; }
+  .score-row .rank { width: 26px; color: var(--muted); }
+  .score-row .pts { margin-left: auto; color: var(--yellow); }
+  .score-row.mine { outline: 2px solid var(--yellow); }
+</style>
+</head>
+<body>
+<div class="lights"></div>
+<div id="app">
+  <header class="top">
+    <div class="logo">塗鴉夜市</div>
+    <div class="me hidden" id="meBox"><b id="meName"></b><div id="meGroup"></div></div>
+  </header>
+
+  <!-- 加入 -->
+  <section id="vJoin" class="hidden">
+    <div class="panel" style="display:flex;flex-direction:column;gap:14px">
+      <div><h2>加入攤位</h2><p class="sub">看大螢幕上的房間代碼</p></div>
+      <label class="field">房間代碼<input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" inputmode="latin" placeholder="ABCD"></label>
+      <label class="field">你的暱稱<input id="name" maxlength="12" autocomplete="nickname" placeholder="最多 12 個字"></label>
+      <div class="err" id="joinErr"></div>
+      <button class="btn yellow" id="joinBtn">進場！</button>
+    </div>
+  </section>
+
+  <!-- 選組 -->
+  <section id="vGroup" class="hidden">
+    <div><h2 id="groupTitle">選一組加入</h2><p class="sub" id="groupSub">每回合每組派一個人上場畫，組員會輪流上。</p></div>
+    <div class="groups" id="groupGrid" style="margin-top:12px"></div>
+  </section>
+
+  <!-- 等待／觀眾 -->
+  <section id="vWait" class="hidden big-center">
+    <div class="lantern">🏮</div>
+    <h2 id="waitTitle"></h2>
+    <p class="sub" id="waitSub"></p>
+    <div id="waitExtra"></div>
+  </section>
+
+  <!-- 畫畫 -->
+  <section id="vDraw" class="hidden" style="display:flex;flex-direction:column;gap:12px">
+    <div class="status-row"><div><b style="color:var(--green)">輪到你上場！</b><div class="sub" style="color:var(--muted);font-size:13px">別讓別人看到你的手機 🤫</div></div><div class="timer" id="drawTimer">--</div></div>
+    <div class="prompt-card"><small>題目</small><b id="drawPrompt"></b></div>
+    <div class="canvas-wrap" id="canvasWrap"><canvas id="pad" width="600" height="600"></canvas></div>
+    <div class="tools">
+      <div class="swatches" id="swatches"></div>
+      <div class="sizes" id="sizes">
+        <span class="spacer"></span>
+        <button class="btn ghost small" id="undoBtn">↶ 復原</button>
+        <button class="btn ghost small" id="clearBtn">清空</button>
+      </div>
+    </div>
+    <button class="btn yellow" id="submitBtn">交稿！</button>
+  </section>
+
+  <!-- 投票 -->
+  <section id="vVote" class="hidden" style="display:flex;flex-direction:column;gap:12px">
+    <div class="status-row"><div><h2>投你最喜歡的</h2><p class="sub" id="votePrompt"></p></div><div class="timer" id="voteTimer">--</div></div>
+    <p class="sub" id="voteHint" style="margin:0">作者是誰、哪一組，投完才揭曉。可以改票！</p>
+    <div class="vote-grid" id="voteGrid"></div>
+  </section>
+
+  <!-- 揭曉 -->
+  <section id="vReveal" class="hidden" style="display:flex;flex-direction:column;gap:14px">
+    <div><h2 id="revealTitle">揭曉！</h2><p class="sub" id="revealPrompt"></p></div>
+    <div class="res-list" id="resList"></div>
+    <h2 style="font-size:18px;margin-top:6px">各組總分</h2>
+    <div class="score-list" id="scoreList"></div>
+    <p class="sub" style="text-align:center">等主持人開下一回合…</p>
+  </section>
+
+  <!-- 終局 -->
+  <section id="vFinal" class="hidden" style="display:flex;flex-direction:column;gap:14px">
+    <div class="big-center" style="flex:0;padding:10px 0"><div class="lantern">🏆</div><h2 id="finalTitle"></h2></div>
+    <div class="score-list" id="finalList"></div>
+  </section>
+</div>
+<div class="toast hidden" id="toast"></div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/player.js"></script>
+</body>
+</html>
