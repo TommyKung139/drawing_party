@@ -327,7 +327,8 @@ function common(room) {
     phase: room.phase,
     round: room.round,
     totalRounds: ROUNDS,
-    prompt: room.prompt,
+    // 選畫家時題目保密：畫家都確定上場、開始作畫時才公布
+    prompt: room.phase === 'choosing' ? null : room.prompt,
     deadline: room.deadline,
     serverNow: Date.now(),
     progress: progressOf(room),

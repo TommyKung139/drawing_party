@@ -56,6 +56,9 @@
   .drawing-stage .tip { font-size: 20px; color: var(--muted); }
 
   /* 選畫家 */
+  .headline .prompt .secret { display: block; font-size: 18px; font-weight: 700; color: var(--yellow); margin-top: 6px; }
+  .drawing-reveal .headline .prompt { animation: popIn .6s cubic-bezier(.2, 1.6, .4, 1); }
+  @keyframes popIn { from { opacity: 0; transform: scale(.6); } }
   .choose-intro { font-size: 20px; color: var(--muted); line-height: 1.6; }
   .choose-intro b { color: var(--yellow); }
   .pickgrid { flex: 1; min-height: 0; display: grid; gap: 16px; grid-auto-rows: minmax(0, 1fr); }
@@ -98,8 +101,8 @@
   .pod .block { border-radius: 14px 14px 0 0; display: grid; place-items: center; font-size: 48px; font-weight: 900; color: #2b1b00; }
   .pod .nm { font-size: 22px; font-weight: 900; margin-bottom: 8px; }
   .pod .sc { color: var(--yellow); font-weight: 800; }
-  .hl { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-content: start; }
-  .hl figure { margin: 0; background: #fff; border-radius: 12px; overflow: hidden; position: relative; aspect-ratio: 1; }
+  .hl { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(0, 1fr); gap: 12px; }
+  .hl figure { margin: 0; background: #fff; border-radius: 12px; overflow: hidden; position: relative; min-height: 0; }
   .hl img { width: 100%; height: 100%; object-fit: contain; }
   .hl figcaption { position: absolute; left: 0; right: 0; bottom: 0; background: #000b; padding: 6px 10px; font-size: 14px; font-weight: 700; }
 </style>

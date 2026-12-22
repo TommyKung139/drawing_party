@@ -63,6 +63,7 @@
     const key = `${state.phase}|${state.round}|${gallery.round}`;
     if (key !== renderedKey) {
       renderedKey = key;
+      stage.classList.toggle('drawing-reveal', state.phase === 'drawing');
       ({ lobby: buildLobby, choosing: buildChoosing, drawing: buildDrawing, voting: buildVoting, reveal: buildReveal, final: buildFinal })[state.phase]();
     }
     ({ lobby: updateLobby, choosing: updateChoosing, drawing: updateDrawing, voting: updateVoting, reveal: () => {}, final: () => {} })[state.phase]();
@@ -132,7 +133,7 @@
     stage.innerHTML = `
       <div class="headline">
         <div class="round">第 ${state.round} / ${state.totalRounds} 回合</div>
-        <div class="prompt"><small>下一題・各組請派出畫家</small>${esc(state.prompt)}</div>
+        <div class="prompt"><small>各組請派出畫家</small>題目：？？？<span class="secret">畫家都就位、按下開始才公布</span></div>
       </div>
       <div class="choose-intro">每組由<b>想畫的人</b>在手機上按「我要畫這回合」並確認，選好的組會亮燈。<br>大螢幕不會顯示是誰，投票揭曉時才公布。</div>
       <div class="pickgrid" id="pickgrid"></div>
@@ -169,7 +170,7 @@
 
   const TIPS = ['觀眾請不要偷看畫家的手機 👀', '這回合是誰在畫？投完票才知道。', '每組每回合只派一位畫家，由組員自己決定。', '畫得醜沒關係，好笑最重要。'];
   function buildDrawing() {
-    stage.innerHTML = `${headline('本回合題目')}
+    stage.innerHTML = `${headline('題目公布！')}
       <div class="drawing-stage">
         <div class="lanterns" id="lanterns"></div>
         <div class="msg" id="drawMsg"></div>
@@ -269,7 +270,7 @@
             const g = groupOf(h.groupId);
             return `<figure style="border:5px solid ${g.color}"><img src="${h.image}" alt=""><figcaption>第${h.round}回「${esc(h.prompt)}」・${esc(h.artist)}（${esc(g.name)}）${h.votes} 票</figcaption></figure>`;
           }).join('') || '<p class="count">沒有得票作品</p>'}</div>
-          <div class="footer" style="margin-top:auto"><div class="spacer"></div>
+          <div class="footer"><div class="spacer"></div>
             <button class="btn ghost" id="lobbyBtn">回大廳（可換組）</button>
             <button class="btn yellow" id="againBtn">同組再來一場 ▶</button></div>
         </div>

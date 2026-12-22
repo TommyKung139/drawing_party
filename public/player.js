@@ -67,6 +67,8 @@
     clockOffset = s.serverNow - Date.now();
     const prev = state;
     state = s;
+    // 換階段時捲回最上面（例如投票時往下捲，揭曉畫面要從標題開始看）
+    if (prev && prev.phase !== s.phase) window.scrollTo(0, 0);
     if (prev && prev.round !== s.round) resetCanvasForRound();
     render();
   });
@@ -156,7 +158,7 @@
     const s = state;
     const g = groupOf(s.me.group) || {};
     $('chooseTitle').textContent = `第 ${s.round} / ${s.totalRounds} 回合・選畫家`;
-    $('choosePrompt').innerHTML = `題目：<b style="color:var(--yellow)">${esc(s.prompt)}</b>`;
+    $('choosePrompt').innerHTML = `題目：<b style="color:var(--yellow)">？？？</b>　畫家都確定上場後才公布`;
     const card = $('chooseCard');
     card.style.setProperty('--gc', g.color || '#fff');
     if (s.amPicked) {
@@ -166,9 +168,9 @@
     } else if (s.myGroupPick) {
       card.innerHTML = `<div class="state">這回合由 <span style="color:${g.color}">${esc(s.myGroupPick)}</span> 代表${esc(g.name)}<small>你在觀眾席，等等一起投票！</small></div>`;
     } else {
-      card.innerHTML = `<div class="state">${esc(g.name)}還沒有人上場<small>想畫這題的人按下面的按鈕（只要一個人）</small></div>
+      card.innerHTML = `<div class="state">${esc(g.name)}還沒有人上場<small>想上場的人按下面的按鈕（只要一個人），題目稍後公布</small></div>
         <button class="btn yellow big" id="volBtn">✋ 我要畫這回合</button>`;
-      $('volBtn').onclick = () => confirmHold(`代表${g.name}上場？`, `題目是「${s.prompt}」。確定後組員都會看到是你，你就要負責畫這一題。`, '按住 0.8 秒 確定上場', () => {
+      $('volBtn').onclick = () => confirmHold(`代表${g.name}上場？`, `題目要等各組畫家都確定後才公布。確定後組員都會看到是你，你就要負責畫這一題。`, '按住 0.8 秒 確定上場', () => {
         socket.emit('player:volunteer', null, (r) => { if (r && !r.ok) toast(r.error); });
       });
     }
