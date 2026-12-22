@@ -523,7 +523,12 @@ io.on('connection', (socket) => {
     const room = getRoom();
     if (!room || socket.data.role !== 'player') return;
     const p = room.players.get(socket.data.playerId);
-    if (!p || p.socketId !== socket.id) return;
+    if (!p || p.socketId !== socket.id) {
+      // 已被請出場或在別的分頁接手：有回呼就回報，避免手機一直等
+      const cb = args[args.length - 1];
+      if (typeof cb === 'function') cb({ ok: false, error: '連線已失效，請重新加入' });
+      return;
+    }
     fn(room, p, ...args);
   };
 
