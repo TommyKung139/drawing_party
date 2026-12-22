@@ -39,6 +39,24 @@
   .lantern { font-size: 64px; filter: drop-shadow(0 0 18px rgba(255, 77, 94, .7)); animation: sway 2.4s ease-in-out infinite; transform-origin: top center; }
   @keyframes sway { 0%,100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
 
+  /* 選畫家 */
+  .choose-card { background: #120b26; border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 14px; border-top: 8px solid var(--gc); }
+  .choose-card .state { font-size: 22px; font-weight: 900; }
+  .choose-card .state small { display: block; font-size: 14px; color: var(--muted); font-weight: 600; margin-top: 4px; }
+  .btn.big { font-size: 22px; padding: 18px; }
+  .mates-list { display: flex; flex-wrap: wrap; gap: 6px; }
+  .mates-list .chip.me { outline: 2px solid var(--yellow); }
+  .mates-list .chip .n { color: var(--yellow); font-size: 12px; }
+  .modal { position: fixed; inset: 0; background: rgba(10, 6, 24, .8); z-index: 50; display: flex; align-items: flex-end; justify-content: center; padding: 16px; }
+  .sheet { width: 100%; max-width: 520px; background: var(--panel); border-radius: 22px; padding: 22px; display: flex; flex-direction: column; gap: 14px; text-align: center; animation: up .2s ease-out; }
+  @keyframes up { from { transform: translateY(40px); opacity: 0; } }
+  .sheet h3 { margin: 0; font-size: 24px; }
+  .sheet p { margin: 0; color: var(--muted); }
+  .hold { position: relative; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
+  .hold .fill { position: absolute; inset: 0; width: 0; background: rgba(255, 255, 255, .45); pointer-events: none; }
+  .hold.holding .fill { width: 100%; transition: width .8s linear; }
+  .hold span { position: relative; }
+
   /* 畫布 */
   .canvas-wrap { position: relative; width: 100%; aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: #fff; box-shadow: 0 0 0 4px #4a3a80; }
   canvas#pad { width: 100%; height: 100%; display: block; touch-action: none; }
@@ -113,6 +131,14 @@
     <div id="waitExtra"></div>
   </section>
 
+  <!-- 選畫家 -->
+  <section id="vChoose" class="hidden" style="display:flex;flex-direction:column;gap:14px">
+    <div><h2 id="chooseTitle"></h2><p class="sub" id="choosePrompt"></p></div>
+    <div class="choose-card" id="chooseCard"></div>
+    <div><p class="sub" style="margin:0 0 8px">組員（數字是這場已經畫過幾次）</p><div class="mates-list" id="matesList"></div></div>
+    <p class="sub" id="chooseProgress" style="text-align:center"></p>
+  </section>
+
   <!-- 畫畫 -->
   <section id="vDraw" class="hidden" style="display:flex;flex-direction:column;gap:12px">
     <div class="status-row"><div><b style="color:var(--green)">輪到你上場！</b><div class="sub" style="color:var(--muted);font-size:13px">別讓別人看到你的手機 🤫</div></div><div class="timer" id="drawTimer">--</div></div>
@@ -152,6 +178,11 @@
   </section>
 </div>
 <div class="toast hidden" id="toast"></div>
+<div class="modal hidden" id="modal"><div class="sheet">
+  <h3 id="mTitle"></h3><p id="mText"></p>
+  <button class="btn yellow big hold" id="mOk"><span class="fill"></span><span id="mOkText"></span></button>
+  <button class="btn ghost" id="mCancel">取消</button>
+</div></div>
 
 <script src="/socket.io/socket.io.js"></script>
 <script src="/player.js"></script>

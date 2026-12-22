@@ -14,6 +14,7 @@ const PROMPTS = require('./prompts');
 const PORT = Number(process.env.PORT) || 3000;
 const MAX_GROUPS = 8;          // 最多 8 組 → 每回合最多 8 位畫家
 const MAX_PLAYERS = 58;        // 8 位畫家 + 50 位觀眾
+const ROUNDS = 6;              // 固定 6 回合（6 題），不管幾組
 const LABELS = ['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛'];
 const VOTE_POINTS = 100;       // 每一票
 const WIN_BONUS = 300;         // 該回合最高票（同票都算）
@@ -79,7 +80,7 @@ function createRoom(hostSocket) {
     code: makeCode(),
     hostToken: crypto.randomUUID(),
     hostSocketId: hostSocket.id,
-    settings: { groupCount: 8, rounds: 5, drawTime: 90, voteTime: 40, customPrompts: [] },
+    settings: { groupCount: 8, drawTime: 90, voteTime: 40, customPrompts: [] },
     phase: 'lobby', // lobby | drawing | voting | reveal | final
     players: new Map(),
     joinCounter: 0,
@@ -88,6 +89,7 @@ function createRoom(hostSocket) {
     prompt: null,
     usedPrompts: new Set(),
     customQueue: [],
+    picks: new Map(),        // groupId -> playerId（選畫家階段：各組自己按「我要畫」）
     drawers: new Map(),      // playerId -> groupId（本回合誰在畫，不對外公開）
     submissions: new Map(),  // playerId -> image
     entries: [],             // 本回合作品：{ id, label, groupId, playerId, image, votes }
@@ -161,20 +163,41 @@ function startRound(room) {
   room.votes = new Map();
   room.submissions = new Map();
   room.drawers = new Map();
+  room.picks = new Map();
   room.results = null;
+  room.deadline = null;
+  clearTimer(room);
+  // 先進入「選畫家」：每組由組員自己按「我要畫」，不隨機
+  room.phase = 'choosing';
+  scheduleBroadcast(room);
+}
 
-  // 每組挑一位「畫最少次」的在線成員上場 → 全組輪流
-  for (const g of room.groups) {
-    const ms = members(room, g.id).filter((p) => p.connected);
-    if (!ms.length) continue;
-    ms.sort((a, b) => a.drawCount - b.drawCount || a.joinOrder - b.joinOrder);
-    ms[0].drawCount += 1;
-    room.drawers.set(ms[0].id, g.id);
+// 有在線成員的組（這些組需要選出畫家）
+const activeGroups = (room) => room.groups.filter((g) => members(room, g.id).some((p) => p.connected));
+
+function cleanPicks(room) {
+  for (const [gid, pid] of room.picks) {
+    const p = room.players.get(pid);
+    if (!p || !p.connected || p.group !== gid) room.picks.delete(gid);
   }
+}
 
+function beginDrawing(room, force) {
+  if (room.phase !== 'choosing') return { ok: false };
+  cleanPicks(room);
+  const waiting = activeGroups(room).filter((g) => !room.picks.has(g.id));
+  if (!room.picks.size) return { ok: false, error: '還沒有任何一組選好畫家' };
+  if (waiting.length && !force) return { ok: false, error: `還有 ${waiting.length} 組沒選好畫家` };
+  room.drawers = new Map();
+  for (const [gid, pid] of room.picks) {
+    const p = room.players.get(pid);
+    p.drawCount += 1;
+    room.drawers.set(pid, gid);
+  }
   room.phase = 'drawing';
   setDeadline(room, room.settings.drawTime, () => endDrawing(room), SUBMIT_GRACE_MS);
   scheduleBroadcast(room);
+  return { ok: true };
 }
 
 function drawingDone(room) {
@@ -286,6 +309,10 @@ function backToLobby(room) {
 
 // ───────────────────────── 畫面資料 ─────────────────────────
 function progressOf(room) {
+  if (room.phase === 'choosing') {
+    const act = activeGroups(room);
+    return { done: act.filter((g) => room.picks.has(g.id)).length, total: act.length };
+  }
   if (room.phase === 'drawing') return { done: room.submissions.size, total: room.drawers.size };
   if (room.phase === 'voting') {
     const eligible = connectedPlayers(room).filter((p) => canVote(room, p));
@@ -299,7 +326,7 @@ function common(room) {
     code: room.code,
     phase: room.phase,
     round: room.round,
-    totalRounds: room.settings.rounds,
+    totalRounds: ROUNDS,
     prompt: room.prompt,
     deadline: room.deadline,
     serverNow: Date.now(),
@@ -317,7 +344,9 @@ function hostView(room) {
     settings: room.settings,
     groups: room.groups.map((g) => ({
       id: g.id, name: g.name, color: g.color, score: g.score,
-      // 注意：大螢幕是公開的，這裡不標示誰是本回合畫家
+      // 注意：大螢幕是公開的，只顯示「這組選好了沒」，不顯示是誰
+      picked: room.picks.has(g.id),
+      active: members(room, g.id).some((p) => p.connected),
       members: members(room, g.id).map((p) => ({ id: p.id, name: p.name, connected: p.connected }))
     })),
     unassigned: [...room.players.values()].filter((p) => !p.group).map((p) => ({ id: p.id, name: p.name, connected: p.connected })),
@@ -339,6 +368,10 @@ function playerView(room, p) {
       names: members(room, g.id).map((m) => m.name)
     })),
     amDrawer: room.drawers.has(p.id) && room.phase === 'drawing',
+    // 只有自己的組看得到組內誰上場、大家各畫過幾次
+    myGroupPick: p.group && room.picks.has(p.group) ? (room.players.get(room.picks.get(p.group)) || {}).name || null : null,
+    amPicked: !!p.group && room.picks.get(p.group) === p.id,
+    groupmates: p.group ? members(room, p.group).map((m) => ({ name: m.name, drawCount: m.drawCount, connected: m.connected, me: m.id === p.id })) : [],
     submitted: room.submissions.has(p.id),
     myEntryId: myEntry ? myEntry.id : null,
     myVote: room.votes.get(p.id) || null,
@@ -399,7 +432,6 @@ io.on('connection', (socket) => {
     if (room.phase !== 'lobby') return;
     const clamp = (v, lo, hi, d) => (Number.isFinite(+v) ? Math.min(hi, Math.max(lo, Math.round(+v))) : d);
     const st = room.settings;
-    st.rounds = clamp(s.rounds, 1, 30, st.rounds);
     st.drawTime = clamp(s.drawTime, 20, 300, st.drawTime);
     st.voteTime = clamp(s.voteTime, 10, 120, st.voteTime);
     if (Array.isArray(s.customPrompts)) {
@@ -437,8 +469,13 @@ io.on('connection', (socket) => {
 
   socket.on('host:next', asHost((room) => {
     if (room.phase !== 'reveal') return;
-    if (room.round >= room.settings.rounds) goFinal(room);
+    if (room.round >= ROUNDS) goFinal(room);
     else startRound(room);
+  }));
+
+  socket.on('host:begin', asHost((room, force) => {
+    const r = beginDrawing(room, !!force);
+    if (!r.ok && r.error) socket.emit('toast', r.error);
   }));
 
   socket.on('host:final', asHost((room) => { if (room.phase !== 'lobby') goFinal(room); }));
@@ -450,6 +487,7 @@ io.on('connection', (socket) => {
     if (p.socketId) io.to(p.socketId).emit('kicked');
     room.players.delete(pid);
     room.votes.delete(pid);
+    cleanPicks(room);
     if (room.phase === 'drawing' && drawingDone(room)) endDrawing(room);
     else if (room.phase === 'voting' && votingDone(room)) endVoting(room);
     scheduleBroadcast(room);
@@ -497,6 +535,24 @@ io.on('connection', (socket) => {
     scheduleBroadcast(room);
   }));
 
+  socket.on('player:volunteer', asPlayer((room, p, _, ack) => {
+    const done = (r) => typeof ack === 'function' && ack(r);
+    if (room.phase !== 'choosing') return done({ ok: false, error: '現在不是選畫家的時間' });
+    if (!p.group) return done({ ok: false, error: '請先選組' });
+    cleanPicks(room);
+    const cur = room.picks.get(p.group);
+    if (cur && cur !== p.id) return done({ ok: false, error: `你們這組已經由 ${room.players.get(cur)?.name || '別人'} 上場了` });
+    room.picks.set(p.group, p.id);
+    done({ ok: true });
+    scheduleBroadcast(room);
+  }));
+
+  socket.on('player:withdraw', asPlayer((room, p) => {
+    if (room.phase !== 'choosing') return;
+    if (room.picks.get(p.group) === p.id) room.picks.delete(p.group);
+    scheduleBroadcast(room);
+  }));
+
   socket.on('player:submit', asPlayer((room, p, image) => {
     if (room.phase !== 'drawing' || !room.drawers.has(p.id) || room.submissions.has(p.id)) return;
     if (typeof image !== 'string' || !/^data:image\/(jpeg|png|webp);base64,/.test(image) || image.length > MAX_IMAGE_CHARS) return;
@@ -526,6 +582,7 @@ io.on('connection', (socket) => {
     p.connected = false;
     p.socketId = null;
     p.leftAt = Date.now();
+    if (room.phase === 'choosing') cleanPicks(room);
     if (room.phase === 'drawing' && drawingDone(room)) endDrawing(room);
     else if (room.phase === 'voting' && votingDone(room)) endVoting(room);
     scheduleBroadcast(room);

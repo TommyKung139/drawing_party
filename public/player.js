@@ -1,7 +1,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const socket = io({ reconnectionDelayMax: 3000 });
-  const views = ['vJoin', 'vGroup', 'vWait', 'vDraw', 'vVote', 'vReveal', 'vFinal'];
+  const views = ['vJoin', 'vGroup', 'vChoose', 'vWait', 'vDraw', 'vVote', 'vReveal', 'vFinal'];
   const show = (v) => views.forEach((x) => $(x).classList.toggle('hidden', x !== v));
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -86,9 +86,11 @@
     if (!state || !joined) return;
     renderMe();
     const s = state;
+    if (s.phase !== 'choosing' && !$('modal').classList.contains('hidden')) closeModal();
     if (!s.me.group) return renderGroupPick();
     switch (s.phase) {
       case 'lobby': return renderGroupPick();
+      case 'choosing': return renderChoose();
       case 'drawing': return s.amDrawer ? renderDraw() : renderAudienceWait();
       case 'voting': return renderVote();
       case 'reveal': return renderReveal();
@@ -114,6 +116,66 @@
     }).join('');
     $('groupGrid').querySelectorAll('.gbtn').forEach((b) => (b.onclick = () => socket.emit('player:group', +b.dataset.g)));
     show('vGroup');
+  }
+
+  // ───── 防呆確認：跳出視窗，還要「按住」按鈕 0.8 秒才算數 ─────
+  let modalAction = null;
+  let holdTimer = null;
+  function confirmHold(title, text, okText, action) {
+    $('mTitle').textContent = title;
+    $('mText').textContent = text;
+    $('mOkText').textContent = okText;
+    modalAction = action;
+    $('modal').classList.remove('hidden');
+  }
+  function closeModal() {
+    $('modal').classList.add('hidden');
+    $('mOk').classList.remove('holding');
+    clearTimeout(holdTimer);
+    modalAction = null;
+  }
+  $('mCancel').onclick = closeModal;
+  $('modal').addEventListener('click', (e) => { if (e.target === $('modal')) closeModal(); });
+  const startHold = (e) => {
+    e.preventDefault();
+    $('mOk').classList.add('holding');
+    holdTimer = setTimeout(() => {
+      const fn = modalAction;
+      closeModal();
+      if (navigator.vibrate) navigator.vibrate(40);
+      fn && fn();
+    }, 800);
+  };
+  const stopHold = () => { $('mOk').classList.remove('holding'); clearTimeout(holdTimer); };
+  $('mOk').addEventListener('pointerdown', startHold);
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => $('mOk').addEventListener(ev, stopHold));
+  $('mOk').addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // ───── 選畫家 ─────
+  function renderChoose() {
+    const s = state;
+    const g = groupOf(s.me.group) || {};
+    $('chooseTitle').textContent = `第 ${s.round} / ${s.totalRounds} 回合・選畫家`;
+    $('choosePrompt').innerHTML = `題目：<b style="color:var(--yellow)">${esc(s.prompt)}</b>`;
+    const card = $('chooseCard');
+    card.style.setProperty('--gc', g.color || '#fff');
+    if (s.amPicked) {
+      card.innerHTML = `<div class="state" style="color:var(--green)">🎨 這回合你代表${esc(g.name)}上場！<small>等其他組選好，主持人就會開始。</small></div>
+        <button class="btn ghost" id="withdrawBtn">我不畫了，讓給組員</button>`;
+      $('withdrawBtn').onclick = () => confirmHold('確定不畫了？', '你會被移出這回合，組員可以重新自願。', '按住 確定不畫', () => socket.emit('player:withdraw'));
+    } else if (s.myGroupPick) {
+      card.innerHTML = `<div class="state">這回合由 <span style="color:${g.color}">${esc(s.myGroupPick)}</span> 代表${esc(g.name)}<small>你在觀眾席，等等一起投票！</small></div>`;
+    } else {
+      card.innerHTML = `<div class="state">${esc(g.name)}還沒有人上場<small>想畫這題的人按下面的按鈕（只要一個人）</small></div>
+        <button class="btn yellow big" id="volBtn">✋ 我要畫這回合</button>`;
+      $('volBtn').onclick = () => confirmHold(`代表${g.name}上場？`, `題目是「${s.prompt}」。確定後組員都會看到是你，你就要負責畫這一題。`, '按住 0.8 秒 確定上場', () => {
+        socket.emit('player:volunteer', null, (r) => { if (r && !r.ok) toast(r.error); });
+      });
+    }
+    $('matesList').innerHTML = s.groupmates.map((m) => `<span class="chip ${m.me ? 'me' : ''} ${m.connected ? '' : 'off'}">${esc(m.name)} <span class="n">×${m.drawCount}</span></span>`).join('');
+    const p = s.progress || { done: 0, total: 0 };
+    $('chooseProgress').textContent = `全場已選好 ${p.done} / ${p.total} 組`;
+    show('vChoose');
   }
 
   // ───── 觀眾等待 ─────

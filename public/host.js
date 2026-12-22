@@ -63,9 +63,9 @@
     const key = `${state.phase}|${state.round}|${gallery.round}`;
     if (key !== renderedKey) {
       renderedKey = key;
-      ({ lobby: buildLobby, drawing: buildDrawing, voting: buildVoting, reveal: buildReveal, final: buildFinal })[state.phase]();
+      ({ lobby: buildLobby, choosing: buildChoosing, drawing: buildDrawing, voting: buildVoting, reveal: buildReveal, final: buildFinal })[state.phase]();
     }
-    ({ lobby: updateLobby, drawing: updateDrawing, voting: updateVoting, reveal: () => {}, final: () => {} })[state.phase]();
+    ({ lobby: updateLobby, choosing: updateChoosing, drawing: updateDrawing, voting: updateVoting, reveal: () => {}, final: () => {} })[state.phase]();
   }
 
   // ───── 大廳 ─────
@@ -88,7 +88,7 @@
           <div class="unassigned" id="unassigned"></div>
           <div class="panel settings">
             <label>組數<select id="sGroups">${opt([2, 3, 4, 5, 6, 7, 8], st.groupCount, ' 組')}</select></label>
-            <label>回合數<select id="sRounds">${opt([1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20], st.rounds, ' 回合')}</select></label>
+            <label>回合數<div style="padding:9px 2px;color:var(--ink);font-weight:800">固定 6 回合</div></label>
             <label>作畫時間<select id="sDraw">${opt([45, 60, 90, 120, 150, 180], st.drawTime, ' 秒')}</select></label>
             <label>投票時間<select id="sVote">${opt([20, 30, 40, 60, 90], st.voteTime, ' 秒')}</select></label>
             <label class="grow">自訂題目（一行一題，會先出）<textarea id="sCustom" placeholder="例如：老闆的新髮型">${esc(st.customPrompts.join('\n'))}</textarea></label>
@@ -97,10 +97,10 @@
         </div>
       </div>`;
     const send = () => socket.emit('host:settings', {
-      groupCount: +$('sGroups').value, rounds: +$('sRounds').value, drawTime: +$('sDraw').value, voteTime: +$('sVote').value,
+      groupCount: +$('sGroups').value, drawTime: +$('sDraw').value, voteTime: +$('sVote').value,
       customPrompts: $('sCustom').value.split('\n')
     });
-    ['sGroups', 'sRounds', 'sDraw', 'sVote'].forEach((id) => ($(id).onchange = send));
+    ['sGroups', 'sDraw', 'sVote'].forEach((id) => ($(id).onchange = send));
     $('sCustom').onchange = send;
     $('startBtn').onclick = () => { send(); setTimeout(() => socket.emit('host:start'), 150); };
   }
@@ -127,6 +127,38 @@
     $('startBtn').title = filled < 2 ? '至少要 2 組有人' : '';
   }
 
+  // ───── 選畫家 ─────
+  function buildChoosing() {
+    stage.innerHTML = `
+      <div class="headline">
+        <div class="round">第 ${state.round} / ${state.totalRounds} 回合</div>
+        <div class="prompt"><small>下一題・各組請派出畫家</small>${esc(state.prompt)}</div>
+      </div>
+      <div class="choose-intro">每組由<b>想畫的人</b>在手機上按「我要畫這回合」並確認，選好的組會亮燈。<br>大螢幕不會顯示是誰，投票揭曉時才公布。</div>
+      <div class="pickgrid" id="pickgrid"></div>
+      <div class="footer"><div class="info" id="pickInfo"></div><div class="spacer"></div>
+        <button class="btn ghost small" id="forceBtn">沒選好的組這回合跳過</button>
+        <button class="btn yellow" id="beginBtn">開始作畫 ▶</button></div>`;
+    $('beginBtn').onclick = () => socket.emit('host:begin', false);
+    $('forceBtn').onclick = () => {
+      const left = state.groups.filter((g) => g.active && !g.picked).map((g) => g.name);
+      if (confirm(`${left.join('、')} 還沒選好，這回合不參加。確定開始？`)) socket.emit('host:begin', true);
+    };
+  }
+  function updateChoosing() {
+    const p = state.progress || { done: 0, total: 0 };
+    const shown = state.groups.filter((g) => g.active || g.picked);
+    $('pickgrid').style.gridTemplateColumns = `repeat(${Math.min(4, Math.max(1, shown.length))}, 1fr)`;
+    $('pickgrid').innerHTML = shown.map((g) => `
+      <div class="pickcard ${g.picked ? 'ready' : ''}" style="--gc:${g.color}">
+        <div class="pk-name">${esc(g.name)}</div>
+        <div class="pk-state">${g.picked ? '✔ 畫家已就位' : '等待組員自願…'}</div>
+      </div>`).join('') || '<div class="count">目前沒有組別有人在線</div>';
+    $('pickInfo').textContent = `已選好 ${p.done} / ${p.total} 組`;
+    $('beginBtn').disabled = !(p.total > 0 && p.done === p.total);
+    $('forceBtn').classList.toggle('hidden', !(p.done > 0 && p.done < p.total));
+  }
+
   // ───── 作畫中 ─────
   const headline = (label) => `
     <div class="headline">
@@ -135,7 +167,7 @@
       <div class="timer" id="timer">--</div>
     </div>`;
 
-  const TIPS = ['觀眾請不要偷看畫家的手機 👀', '這回合是誰在畫？投完票才知道。', '每組這回合只派一位畫家，下回合換人。', '畫得醜沒關係，好笑最重要。'];
+  const TIPS = ['觀眾請不要偷看畫家的手機 👀', '這回合是誰在畫？投完票才知道。', '每組每回合只派一位畫家，由組員自己決定。', '畫得醜沒關係，好笑最重要。'];
   function buildDrawing() {
     stage.innerHTML = `${headline('本回合題目')}
       <div class="drawing-stage">
